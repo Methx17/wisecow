@@ -122,3 +122,117 @@ The host monitor checks CPU, memory and the home drive by default. It also repor
 - **Container exits on Windows checkout** — the Dockerfile removes carriage returns and installs the fortune database.
 
 Stop forwarding with Ctrl+C. Run `minikube stop` when finished with the entire local cluster.
+
+## Deployment and Testing Evidence
+
+The following screenshots demonstrate the implementation,
+deployment and verification of the Wisecow application.
+
+<details>
+<summary><b>01. Docker Image Build</b></summary>
+
+### Docker Containerization
+
+The application was containerized using a Debian-based
+Docker image with the required runtime dependencies
+and a non-root execution user.
+
+![Docker Build](screenshots/01-docker-build.png)
+
+</details>
+
+<details>
+<summary><b>02. GitHub Actions CI Pipeline</b></summary>
+
+### Continuous Integration
+
+GitHub Actions automatically builds the Docker image
+and publishes it to GitHub Container Registry on
+pushes to the main branch.
+
+![GitHub Actions](screenshots/02-github-actions.png)
+
+</details>
+
+<details>
+<summary><b>03. Kubernetes Deployment</b></summary>
+
+### Container Orchestration
+
+The application was deployed on Minikube using
+Kubernetes Deployments, ReplicaSets and a ClusterIP Service.
+
+![Kubernetes Deployment](screenshots/03-kubernetes-deployment.png)
+
+</details>
+
+<details>
+<summary><b>04. Traefik Ingress Configuration</b></summary>
+
+### Ingress and Traffic Routing
+
+Traefik was installed using Helm to manage hostname-based
+routing and TLS termination.
+
+![Traefik Ingress](screenshots/04-traefik-ingress.png)
+
+</details>
+
+<details>
+<summary><b>05. HTTPS and TLS Verification</b></summary>
+
+### Secure Communication
+
+HTTPS connectivity was verified using curl with
+an explicitly trusted self-signed certificate.
+
+Certificate hostname validation succeeded, and the
+application returned HTTP 200 OK.
+
+![HTTPS Verification](screenshots/05-https-verification.png)
+
+</details>
+
+<details>
+<summary><b>06. Wisecow Application Output</b></summary>
+
+### Application Functionality
+
+The application generates random fortunes using
+fortune and renders them using cowsay.
+
+![Wisecow Application](screenshots/06-wisecow-application.png)
+
+</details>
+
+<details>
+<summary><b>07. Python Monitoring and Health Checks</b></summary>
+
+### Monitoring and Automation
+
+Python scripts were developed to monitor system
+resources and application availability, with
+configurable thresholds, exception handling,
+response time measurement and timestamped logging.
+
+![Python Monitoring](screenshots/07-python-monitoring.png)
+
+</details>
+
+---
+
+## Author
+
+**Methesh Prakash Shetty**
+
+- [GitHub](https://github.com/Methx17)
+- [LinkedIn](https://www.linkedin.com/in/methesh-shetty/)
+
+## Acknowledgements
+
+Original application:
+[Wisecow by nyrahul](https://github.com/nyrahul/wisecow)
+
+Containerization, Kubernetes deployment, CI automation,
+TLS configuration and monitoring scripts were implemented
+as part of the AccuKnox DevOps assessment.

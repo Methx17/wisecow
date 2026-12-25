@@ -9,6 +9,7 @@ This project packages the [Wisecow shell server](https://github.com/nyrahul/wise
 ```mermaid
 flowchart TD
     A[GitHub Actions] -->|Publish| B[GitHub Container Registry]
+    B -->|Automatic deploy by digest| I[Temporary kind cluster on GitHub Actions]
     B -->|Manual pull and load| C[Minikube image store]
     C --> D[Wisecow Pod on port 4499]
     E[Client on localhost port 8443] -->|HTTPS port forward| F[Traefik on port 443]
@@ -17,7 +18,7 @@ flowchart TD
     H --> D
 ```
 
-GitHub Actions builds pull requests and publishes images on pushes to main and manual runs. The workflow tags each published build with the full commit SHA and `latest`. Deployment to Minikube is manual. An unchanged `latest` reference with `IfNotPresent` can reuse a cached image.
+GitHub Actions builds pull requests and publishes images on pushes to main and manual runs. The workflow tags each published build with the full commit SHA and `latest`. After a successful push build on main, the deploy job pulls the published digest, loads it into a temporary kind cluster, applies the Deployment and Service, waits for rollout and checks the response through port forwarding. The runner discards this cluster when the job ends. TLS is tested separately on Minikube. Deployment to Minikube is manual. An unchanged `latest` reference with `IfNotPresent` can reuse a cached image.
 
 ## Run locally
 
@@ -80,7 +81,7 @@ Leave forwarding active. In another Git Bash window, test the hostname and certi
 curl.exe -i --cacert "$(cygpath -w "$HOME/wisecow-certs/tls.crt")" --resolve wisecow.local:8443:127.0.0.1 https://wisecow.local:8443/
 ```
 
-Expect HTTP 200 and a cow. Browsers may warn about the self-signed certificate. Skip `k8s/certificate.yaml` for this setup. It targets a placeholder domain and requires cert-manager and a configured issuer. Applying the whole directory can also overwrite the selected image.
+Expect HTTP 200 and a cow. Browsers may warn about the self-signed certificate. The local Ingress uses the manually created TLS Secret. Applying the whole directory can also overwrite the selected image.
 
 ## Monitoring
 
@@ -96,7 +97,7 @@ python scripts/application_health_checker.py --url https://wisecow.local:8443 --
 echo $?
 ```
 
-The host monitor checks CPU, memory and the home drive by default. It also reports the process count. The application checker accepts HTTP 2xx responses and measures elapsed time. Logs append to `system_health.log` and `application_health.log` in the working directory.
+The host monitor checks CPU, memory and the home drive by default. It warns when the process count exceeds 1000. Override this with `--max-processes`. The application checker accepts HTTP 2xx responses and measures elapsed time. Logs append to `system_health.log` and `application_health.log` in the working directory.
 
 | Exit | Host monitor | Application checker |
 |---|---|---|

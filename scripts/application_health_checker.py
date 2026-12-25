@@ -88,12 +88,14 @@ def main():
         valid_url = (
             parsed_url.scheme in ("http", "https")
             and parsed_url.hostname
+            and parsed_url.username is None
+            and parsed_url.port != 0
         )
     except ValueError:
         valid_url = False
 
     if not valid_url:
-        parser.error("Provide a valid HTTP or HTTPS URL")
+        parser.error("Provide a valid HTTP or HTTPS URL without embedded credentials")
 
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("Timeout must be greater than zero")

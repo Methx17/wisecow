@@ -18,9 +18,16 @@ flowchart TD
     H --> D
 ```
 
+[View current workflow results](https://github.com/Methx17/wisecow/actions/workflows/docker-image.yml)
+
 GitHub Actions builds pull requests and publishes images on pushes to main and manual runs. The workflow tags each published build with the full commit SHA and `latest`. After a successful push build on main, the deploy job pulls the published digest, loads it into a temporary kind cluster, applies the Deployment and Service, waits for rollout and checks the response through port forwarding. The runner discards this cluster when the job ends. TLS is tested separately on Minikube. Deployment to Minikube is manual. An unchanged `latest` reference with `IfNotPresent` can reuse a cached image.
 
 ## Run locally
+
+```bash
+git clone https://github.com/Methx17/wisecow.git
+cd wisecow
+```
 
 Run commands from the repository root in Windows Git Bash with Docker Desktop in Linux container mode. Install Minikube, kubectl, Helm, OpenSSL, curl and Python. The local deployment uses the default namespace on the minikube context.
 
@@ -41,7 +48,7 @@ kubectl rollout status deployment/wisecow --timeout=120s
 kubectl get pods -l app=wisecow -o wide
 ```
 
-To deploy a published build instead, use a commit whose image workflow succeeded. For private packages, sign in with an authorized GitHub username and a read-only package token at the password prompt.
+After creating the Deployment and Service above, switch to a published build if desired. To deploy a published build, use a commit whose image workflow succeeded. For private packages, sign in with an authorized GitHub username and a read-only package token at the password prompt.
 
 ```bash
 docker login ghcr.io
@@ -84,6 +91,22 @@ curl.exe -i --cacert "$(cygpath -w "$HOME/wisecow-certs/tls.crt")" --resolve wis
 Expect HTTP 200 and a cow. Browsers may warn about the self-signed certificate. The local Ingress uses the manually created TLS Secret. Applying the whole directory can also overwrite the selected image.
 
 ## Monitoring
+
+### Linux setup and automated tests
+
+From the repository root, use Python 3.13 with venv support. The tests start a temporary HTTP server on loopback and exercise success, HTTP errors, timeouts, invalid arguments, logging and process limits. GitHub Actions runs these checks before building the container.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r scripts/requirements.txt
+python -m unittest discover -s tests -v
+python scripts/system_health_monitor.py --disk / --threshold 80 --max-processes 1000
+```
+
+For the HTTP checker on Linux, forward the application Service with `kubectl port-forward service/wisecow 9090:80` in a second terminal. Run `python scripts/application_health_checker.py --url http://127.0.0.1:9090 --timeout 5` in the activated environment. This checks application HTTP directly. The Traefik test above covers HTTPS. Use URLs without credentials or sensitive query parameters because the checker logs the URL.
+
+### Windows Git Bash
 
 Run these one-shot checks from the project root. For Python to resolve the local hostname, add `127.0.0.1 wisecow.local` to the Windows hosts file and keep the port forward running.
 

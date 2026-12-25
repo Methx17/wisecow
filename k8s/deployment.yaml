@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: wisecow
-          image: ghcr.io/owner/wisecow:latest
+          image: ghcr.io/methx17/wisecow:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

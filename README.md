@@ -1,28 +1,124 @@
-# Cow wisdom web server
+# Wisecow on Kubernetes
 
-## Prerequisites
+**Methesh Shetty · AccuKnox DevOps assessment**
 
+This project packages the [Wisecow shell server](https://github.com/nyrahul/wisecow) in a Debian container running as UID 10001. Each request returns a fortune formatted by cowsay. Traefik handles TLS, and two Python utilities check host resources and application availability.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[GitHub Actions] -->|Publish| B[GitHub Container Registry]
+    B -->|Manual pull and load| C[Minikube image store]
+    C --> D[Wisecow Pod on port 4499]
+    E[Client on localhost port 8443] -->|HTTPS port forward| F[Traefik on port 443]
+    G[wisecow-tls Secret] --> F
+    F -->|HTTP| H[Wisecow Service on port 80]
+    H --> D
 ```
-sudo apt install fortune-mod cowsay -y
+
+GitHub Actions builds pull requests and publishes images on pushes to main and manual runs. The workflow tags each published build with the full commit SHA and `latest`. Deployment to Minikube is manual. An unchanged `latest` reference with `IfNotPresent` can reuse a cached image.
+
+## Run locally
+
+Run commands from the repository root in Windows Git Bash with Docker Desktop in Linux container mode. Install Minikube, kubectl, Helm, OpenSSL, curl and Python. The local deployment uses the default namespace on the minikube context.
+
+```bash
+minikube start --driver=docker
+kubectl config current-context
+kubectl get nodes
 ```
 
-## How to use?
+Confirm the context is minikube and the node is Ready. Build from source to run without registry access.
 
-1. Run `./wisecow.sh`
-2. Point the browser to server port (default 4499)
+```bash
+docker build -t wisecow:local .
+minikube image load wisecow:local
+kubectl set image -f k8s/deployment.yaml wisecow=wisecow:local --local -o yaml | kubectl apply -f -
+kubectl apply -f k8s/service.yaml
+kubectl rollout status deployment/wisecow --timeout=120s
+kubectl get pods -l app=wisecow -o wide
+```
 
-## What to expect?
-![wisecow](https://github.com/nyrahul/wisecow/assets/9133227/8d6bfde3-4a5a-480e-8d55-3fef60300d98)
+To deploy a published build instead, use a commit whose image workflow succeeded. For private packages, sign in with an authorized GitHub username and a read-only package token at the password prompt.
 
-# Problem Statement
-Deploy the wisecow application as a k8s app
+```bash
+docker login ghcr.io
+IMAGE="ghcr.io/methx17/wisecow:$(git rev-parse HEAD)"
+docker pull "$IMAGE" && minikube image load "$IMAGE" &&
+kubectl set image deployment/wisecow wisecow="$IMAGE"
+kubectl rollout status deployment/wisecow --timeout=120s
+```
 
-## Requirement
-1. Create Dockerfile for the image and corresponding k8s manifest to deploy in k8s env. The wisecow service should be exposed as k8s service.
-2. Github action for creating new image when changes are made to this repo
-3. [Challenge goal]: Enable secure TLS communication for the wisecow app.
+## HTTPS through Traefik
 
-## Expected Artifacts
-1. Github repo containing the app with corresponding dockerfile, k8s manifest, any other artifacts needed.
-2. Github repo with corresponding github action.
-3. Github repo should be kept private and the access should be enabled for following github IDs: nyrahul
+Install the chart version used for the demo.
+
+```bash
+helm repo add traefik https://traefik.github.io/charts
+helm repo update
+helm upgrade --install traefik traefik/traefik --version 43.4.0 -n traefik --create-namespace --set service.spec.type=ClusterIP --wait
+```
+
+For a fresh setup, generate a self-signed certificate outside Git. Skip generation and Secret creation if the matching pair and Secret already exist. Keep the private key local.
+
+```bash
+mkdir -p "$HOME/wisecow-certs"
+(
+  cd "$HOME/wisecow-certs" || exit 1
+  MSYS_NO_PATHCONV=1 openssl req -x509 -noenc -newkey rsa:2048 -keyout tls.key -out tls.crt -days 365 -subj "/CN=wisecow.local" -addext "subjectAltName=DNS:wisecow.local" &&
+  kubectl create secret tls wisecow-tls --cert=tls.crt --key=tls.key -n default
+)
+kubectl apply -f k8s/ingress.yaml
+kubectl describe ingress wisecow
+kubectl port-forward -n traefik service/traefik 8443:443
+```
+
+Leave forwarding active. In another Git Bash window, test the hostname and certificate without changing system trust.
+
+```bash
+curl.exe -i --cacert "$(cygpath -w "$HOME/wisecow-certs/tls.crt")" --resolve wisecow.local:8443:127.0.0.1 https://wisecow.local:8443/
+```
+
+Expect HTTP 200 and a cow. Browsers may warn about the self-signed certificate. Skip `k8s/certificate.yaml` for this setup. It targets a placeholder domain and requires cert-manager and a configured issuer. Applying the whole directory can also overwrite the selected image.
+
+## Monitoring
+
+Run these one-shot checks from the project root. For Python to resolve the local hostname, add `127.0.0.1 wisecow.local` to the Windows hosts file and keep the port forward running.
+
+```bash
+py -m venv .venv
+source .venv/Scripts/activate
+python -m pip install -r scripts/requirements.txt
+python scripts/system_health_monitor.py --threshold 80
+echo $?
+python scripts/application_health_checker.py --url https://wisecow.local:8443 --cert "$(cygpath -w "$HOME/wisecow-certs/tls.crt")"
+echo $?
+```
+
+The host monitor checks CPU, memory and the home drive by default. It also reports the process count. The application checker accepts HTTP 2xx responses and measures elapsed time. Logs append to `system_health.log` and `application_health.log` in the working directory.
+
+| Exit | Host monitor | Application checker |
+|---|---|---|
+| 0 | Within threshold | HTTP 2xx |
+| 1 | Threshold exceeded | Unhealthy response or connectivity failure |
+| 2 | Invalid input or collection error | Invalid input or checker error |
+
+## Observed results
+
+| Check | Result |
+|---|---|
+| Pod deletion | Replacement ready at age 3 seconds. Pod IP changed from 10.244.0.4 to 10.244.0.5 while Service IP remained 10.109.231.29. |
+| Manual rollout using GHCR latest | New ReplicaSet ready with one Pod, previous ReplicaSet scaled to zero. |
+| HTTPS | curl validated wisecow.local with the supplied certificate and received HTTP 200. |
+| Python application check | HTTP 200 in 110.03 ms. A refused connection returned exit 1. Invalid URL and negative timeout returned exit 2. |
+| Python host check | Thresholds of 100, 10 and 150 returned exits 0, 1 and 2 respectively. |
+
+## Troubleshooting
+
+- **Connection refused on 8443** — check the Traefik Pod and restart port forwarding.
+- **Registry unauthorized** — confirm package access or use the local build path.
+- **No backend** — check `kubectl get endpointslices -l kubernetes.io/service-name=wisecow` for a ready endpoint on port 4499.
+- **Container exits on Windows checkout** — the Dockerfile removes carriage returns and installs the fortune database.
+
+Stop forwarding with Ctrl+C. Run `minikube stop` when finished with the entire local cluster.

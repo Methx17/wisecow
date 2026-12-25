@@ -1,24 +1,25 @@
-# Terminates TLS in front of the plain HTTP wisecow server.
-# Create the secret first, for example:
-#   kubectl create secret tls wisecow-tls --cert=tls.crt --key=tls.key
-# Or install cert-manager and apply certificate.yaml.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
+
 metadata:
   name: wisecow
+  namespace: default
   labels:
     app: wisecow
   annotations:
-    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
+
   tls:
     - hosts:
-        - wisecow.example.com
+        - wisecow.local
       secretName: wisecow-tls
+
   rules:
-    - host: wisecow.example.com
+    - host: wisecow.local
       http:
         paths:
           - path: /
@@ -27,4 +28,4 @@ spec:
               service:
                 name: wisecow
                 port:
-                  name: http
+                  number: 80
